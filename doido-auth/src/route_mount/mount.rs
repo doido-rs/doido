@@ -1,11 +1,11 @@
 //! Pre-built auth routes (sessions, registration, passwords, OAuth).
 
 use crate::error::AuthError;
-use crate::middleware::omniauthable;
-use crate::middleware::{complete_session_sign_in, pipeline_sign_in, pipeline_sign_up};
+use crate::handlers::{authenticate, register_user, sign_in_with_session};
+use crate::oauth::get_provider;
+use crate::session::{clear_session_cookie, encode_session_cookie, SESSION_COOKIE};
 use crate::state::global;
-use crate::strategy::session::{clear_session_cookie, encode_session_cookie, SESSION_COOKIE};
-use crate::user_model::{RegisterableUserModel, UserModel};
+use crate::user::AuthUser;
 use axum::extract::{Path, Query};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
@@ -27,7 +27,7 @@ type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// Apps pass a `create` closure that persists a newly registered user.
 pub fn mount<U, F>(create: F) -> Router
 where
-    U: UserModel + HasSecurePassword + RegisterableUserModel + Send + Sync + 'static,
+    U: AuthUser + HasSecurePassword + Send + Sync + 'static,
     U::Id: serde::Serialize + DeserializeOwned,
     F: Fn(DatabaseConnection, String, String) -> BoxFuture<'static, doido_core::Result<U>>
         + Clone
@@ -92,12 +92,11 @@ struct SignUpBody {
 
 async fn sign_in_handler<U>(headers: HeaderMap, body: SignInBody) -> Result<Response, AuthError>
 where
-    U: UserModel + HasSecurePassword,
+    U: AuthUser + HasSecurePassword,
     U::Id: serde::Serialize,
 {
     let state = global();
-    let store = state.store.clone();
-    let user = pipeline_sign_in::<U>(store.as_ref(), &body.email, &body.password).await?;
+    let user = authenticate::<U>(&state.db, &body.email, &body.password).await?;
     let user_id =
         serde_json::to_value(user.id()).map_err(|e| AuthError::Internal(e.to_string()))?;
 
@@ -109,7 +108,7 @@ where
     }
 
     let mut session = session_from_headers(&headers);
-    complete_session_sign_in(&mut session, &user);
+    sign_in_with_session(&mut session, &user);
     let store = EncryptedCookieSessionStore::new(doido_controller::secret::key_base());
     let cookie = encode_session_cookie(&store, &session);
     Ok((
@@ -132,26 +131,20 @@ async fn sign_out_handler(_headers: HeaderMap) -> Response {
 
 async fn sign_up_handler<U, F>(body: SignUpBody, create: F) -> Result<Response, AuthError>
 where
-    U: UserModel + HasSecurePassword + RegisterableUserModel,
+    U: AuthUser + HasSecurePassword,
     F: Fn(DatabaseConnection, String, String) -> BoxFuture<'static, doido_core::Result<U>> + Clone,
 {
     let state = global();
     let db = state.db.clone();
-    let store = state.store.clone();
-    let user = pipeline_sign_up::<U, _, _>(
-        store.as_ref(),
-        &body.email,
-        &body.password,
-        |email, digest| {
-            let create = create.clone();
-            let db = db.clone();
-            async move {
-                create(db, email, digest)
-                    .await
-                    .map_err(|e| doido_core::anyhow::anyhow!(e.to_string()))
-            }
-        },
-    )
+    let user = register_user::<U, _, _>(&state.db, &body.email, &body.password, |email, digest| {
+        let create = create.clone();
+        let db = db.clone();
+        async move {
+            create(db, email, digest)
+                .await
+                .map_err(|e| doido_core::anyhow::anyhow!(e.to_string()))
+        }
+    })
     .await?;
 
     Ok((
@@ -169,8 +162,14 @@ struct OAuthCallbackQuery {
 }
 
 async fn oauth_redirect(Path(provider): Path<String>) -> Result<Response, AuthError> {
-    let csrf = uuid::Uuid::new_v4().to_string();
-    let url = omniauthable::authorize_url(&provider, &csrf)?;
+    let state = global();
+    let oauth = state
+        .oauth
+        .get(&provider)
+        .cloned()
+        .or_else(|| get_provider(&provider))
+        .ok_or_else(|| AuthError::OAuth(format!("unknown provider {provider}")))?;
+    let url = oauth.authorize_url(&uuid::Uuid::new_v4().to_string())?;
     Ok(Redirect::temporary(&url).into_response())
 }
 
@@ -178,7 +177,14 @@ async fn oauth_callback(
     Path(provider): Path<String>,
     Query(query): Query<OAuthCallbackQuery>,
 ) -> Result<Response, AuthError> {
-    let tokens = omniauthable::exchange_code(&provider, &query.code)?;
+    let state = global();
+    let oauth = state
+        .oauth
+        .get(&provider)
+        .cloned()
+        .or_else(|| get_provider(&provider))
+        .ok_or_else(|| AuthError::OAuth(format!("unknown provider {provider}")))?;
+    let tokens = oauth.exchange_code(&query.code)?;
     Ok((StatusCode::OK, Json(tokens)).into_response())
 }
 

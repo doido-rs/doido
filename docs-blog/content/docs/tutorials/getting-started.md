@@ -91,7 +91,7 @@ use doido::controller::{axum, routes};
 pub fn router() -> axum::Router {
     routes! {
         get!("/", HelloController::index);
-        // resource!(posts, PostsController);   // all 7 REST routes
+        // resources!(PostsController);   // all 7 REST routes
     }
 }
 ```
@@ -106,10 +106,9 @@ my-app/
 ├── src/main.rs              ← delegates to doido::run(routes)
 ├── config/
 │   ├── application.toml      ← base config
-│   ├── environments/
-│   │   ├── development.yml   ← per-environment overrides
-│   │   ├── test.yml
-│   │   └── production.yml
+│   ├── development.yml       ← per-environment overrides
+│   ├── test.yml
+│   ├── production.yml
 │   ├── routes.rs            ← routes! macro
 │   └── inflection.yaml      ← custom pluralization rules
 ├── app/
@@ -131,7 +130,7 @@ Configuration is layered: `config/application.toml` provides the base, then
 Encrypted credentials and `SECTION__KEY` environment variables override on top.
 
 ```yaml
-# config/environments/development.yml
+# config/development.yml
 server:
   bind: 0.0.0.0
   port: 3000

@@ -4,120 +4,36 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Doido Jobs</title>
-  <script>
-    (function () {
-      var KEY = 'doido-jobs-theme';
-      var theme;
-      try {
-        theme = localStorage.getItem(KEY);
-      } catch (e) {
-        theme = null;
-      }
-      if (theme !== 'light' && theme !== 'dark') {
-        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      }
-      document.documentElement.dataset.theme = theme;
-    })();
-  </script>
   <style>
-    html[data-theme="light"] {
-      color-scheme: light;
-      --bg: #f4f6f9;
-      --panel: #ffffff;
-      --input-bg: #ffffff;
-      --text: #0f172a;
-      --muted: #475569;
-      --accent: #1d6fd4;
-      --accent-hover: #1558b0;
-      --on-accent: #ffffff;
-      --border: #c5d0de;
-      --danger: #b91c1c;
-      --ok: #15803d;
-      --flash-bg: #e8f5ec;
-      --code-bg: #e8ecf2;
-      --focus-ring: #1d6fd4;
-      --chip-bg: #e8f1fb;
-      --chip-hover: #d4e4f7;
-      --segment-bg: #eef2f7;
-    }
-    html[data-theme="dark"] {
-      color-scheme: dark;
-      --bg: #0c1017;
-      --panel: #161d2a;
-      --input-bg: #0f141c;
-      --text: #f1f5f9;
-      --muted: #b8c5d6;
-      --accent: #6eb3ff;
-      --accent-hover: #99ccff;
-      --on-accent: #0c1017;
-      --border: #3d4d63;
-      --danger: #f87171;
-      --ok: #4ade80;
-      --flash-bg: #1e2a3d;
-      --code-bg: #1e2a3d;
-      --focus-ring: #6eb3ff;
-      --chip-bg: #243044;
-      --chip-hover: #2f3f56;
-      --segment-bg: #121820;
-    }
+    :root { --bg: #0f1419; --panel: #1a2332; --text: #e7ecf3; --muted: #8b9cb3; --accent: #3d8bfd; --border: #2a3544; --danger: #e5534b; --ok: #3fb950; }
     * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 1.5rem; line-height: 1.45; }
-    a:link, a:visited { color: inherit; }
     .page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
-    .page-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
-    .theme-switcher { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); padding: 0.2rem; border-radius: 8px; border: 1px solid var(--border); background: var(--segment-bg); }
-    .theme-switcher > span.label { padding: 0 0.35rem 0 0.5rem; font-size: 0.8rem; }
-    .theme-switcher .btn-segment { border: none; background: transparent; color: var(--muted); padding: 0.3rem 0.65rem; border-radius: 6px; cursor: pointer; font: inherit; font-size: 0.85rem; }
-    .theme-switcher .btn-segment:hover { color: var(--text); }
-    .theme-switcher .btn-segment.active { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-    h1 { font-size: 1.35rem; margin: 0; font-weight: 600; color: var(--text); }
-    button.btn { cursor: pointer; }
-    .btn-live.active { background: color-mix(in srgb, var(--ok) 12%, var(--panel)); border-color: var(--ok); color: var(--ok); font-weight: 600; }
-    .flash { background: var(--flash-bg); border: 1px solid var(--border); padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 1rem; color: var(--ok); }
+    h1 { font-size: 1.35rem; margin: 0; font-weight: 600; }
+    .btn-live.active { border-color: var(--ok); color: var(--ok); }
+    .flash { background: #243044; border: 1px solid var(--border); padding: 0.5rem 0.75rem; border-radius: 6px; margin-bottom: 1rem; color: var(--ok); }
     .flash-error { color: var(--danger); }
-    .hint code, .enqueue-form .hint code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 4px; font-size: 0.9em; text-decoration: none; color: var(--text); }
     .enqueue-form { max-width: 36rem; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; }
     .enqueue-form label { display: block; margin-bottom: 0.85rem; font-size: 0.9rem; }
     .enqueue-form label.inline { display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.35rem; }
-    .enqueue-form input[type="text"], .enqueue-form input[type="number"], .enqueue-form input[type="datetime-local"], .enqueue-form textarea, .enqueue-form select { width: 100%; margin-top: 0.25rem; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); padding: 0.4rem 0.5rem; border-radius: 6px; font: inherit; }
+    .enqueue-form input[type="text"], .enqueue-form input[type="number"], .enqueue-form input[type="datetime-local"], .enqueue-form textarea, .enqueue-form select { width: 100%; margin-top: 0.25rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 0.4rem 0.5rem; border-radius: 6px; font: inherit; }
     .enqueue-form textarea { min-height: 5rem; font-family: ui-monospace, monospace; font-size: 0.85rem; }
     .enqueue-form .hint { color: var(--muted); font-size: 0.8rem; margin: 0 0 0.85rem; }
     .enqueue-form .mode-group { margin-bottom: 0.85rem; }
     .enqueue-form .run-at-field { margin-left: 1.25rem; margin-bottom: 0.85rem; }
     nav.tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 1rem; }
-    nav.tabs a { color: var(--muted); text-decoration: none; padding: 0.4rem 0.75rem; border-radius: 6px; border: 1px solid transparent; font-size: 0.9rem; font-weight: 500; }
-    nav.tabs a:link, nav.tabs a:visited { color: var(--muted); }
-    nav.tabs a.active { color: var(--text); background: var(--panel); border-color: var(--border); font-weight: 600; }
+    nav.tabs a { color: var(--muted); text-decoration: none; padding: 0.4rem 0.75rem; border-radius: 6px; border: 1px solid transparent; font-size: 0.9rem; }
+    nav.tabs a.active { color: var(--text); background: var(--panel); border-color: var(--border); }
     nav.tabs a:hover { color: var(--text); }
-    nav.tabs a.active:link, nav.tabs a.active:visited { color: var(--text); }
     .toolbar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
     select, .btn { font: inherit; }
     select { background: var(--panel); color: var(--text); border: 1px solid var(--border); padding: 0.35rem 0.5rem; border-radius: 6px; }
-    .btn { display: inline-block; padding: 0.35rem 0.65rem; border-radius: 6px; text-decoration: none; font-size: 0.85rem; border: 1px solid var(--border); color: var(--text); background: var(--panel); font-weight: 500; }
-    a.btn:link, a.btn:visited { color: var(--text); }
-    .btn:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-    .btn-danger { border-color: color-mix(in srgb, var(--danger) 55%, var(--border)); color: var(--danger); }
-    a.btn-danger:link, a.btn-danger:visited { color: var(--danger); }
-    .btn-primary { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-    a.btn-primary:link, a.btn-primary:visited { color: var(--accent); }
-    a.cell-link, a.cell-link:link, a.cell-link:visited {
-      display: inline-block;
-      min-width: 2rem;
-      text-align: center;
-      padding: 0.12rem 0.5rem;
-      border-radius: 5px;
-      text-decoration: none;
-      font-weight: 600;
-      color: var(--accent);
-      background: var(--chip-bg);
-      border: 1px solid transparent;
-    }
-    a.cell-link:hover { background: var(--chip-hover); color: var(--accent-hover); border-color: color-mix(in srgb, var(--accent) 25%, var(--border)); }
-    a.cell-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+    .btn { display: inline-block; padding: 0.35rem 0.65rem; border-radius: 6px; text-decoration: none; font-size: 0.85rem; border: 1px solid var(--border); color: var(--text); background: var(--panel); }
+    .btn-danger { border-color: var(--danger); color: var(--danger); }
+    .btn-primary { border-color: var(--accent); color: var(--accent); }
     table { width: 100%; border-collapse: collapse; font-size: 0.85rem; background: var(--panel); border-radius: 8px; overflow: hidden; }
     th, td { padding: 0.5rem 0.65rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
-    th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.02em; }
-    td { color: var(--text); }
+    th { color: var(--muted); font-weight: 500; }
     tr:last-child td { border-bottom: none; }
     .mono { font-family: ui-monospace, monospace; font-size: 0.8rem; word-break: break-all; }
     pre.payload { margin: 0; max-width: 28rem; white-space: pre-wrap; color: var(--muted); font-size: 0.75rem; }
@@ -134,14 +50,7 @@
 <body>
   <div class="page-header">
     <h1>Doido Jobs</h1>
-    <div class="page-header-actions">
-      <span class="theme-switcher" role="group" aria-label="Theme">
-        <span class="label">Theme</span>
-        <button type="button" id="theme-light-btn" class="btn-segment" data-theme-value="light" aria-pressed="false">Light</button>
-        <button type="button" id="theme-dark-btn" class="btn-segment" data-theme-value="dark" aria-pressed="false">Dark</button>
-      </span>
-      <button type="button" id="live-poll-btn" class="btn btn-live" aria-pressed="false" title="Reload this view every 10 seconds">Live poll</button>
-    </div>
+    <button type="button" id="live-poll-btn" class="btn btn-live" aria-pressed="false" title="Reload this view every 10 seconds">Live poll</button>
   </div>
   {% if flash %}<p class="flash{% if flash_is_error %} flash-error{% endif %}">{{ flash }}</p>{% endif %}
 
@@ -226,12 +135,12 @@
       {% for row in queue_counts %}
       <tr>
         <td class="mono">{{ row.name }}</td>
-        <td><a class="cell-link" href="{{ mount }}?tab=in_queue&amp;queue={{ row.name }}">{{ row.pending_ready }}</a></td>
+        <td><a href="{{ mount }}?tab=in_queue&amp;queue={{ row.name }}">{{ row.pending_ready }}</a></td>
         <td>{{ row.scheduled }}</td>
-        <td><a class="cell-link" href="{{ mount }}?tab=executing&amp;queue={{ row.name }}">{{ row.running }}</a></td>
-        <td><a class="cell-link" href="{{ mount }}?tab=retry&amp;queue={{ row.name }}">{{ row.retry }}</a></td>
+        <td><a href="{{ mount }}?tab=executing&amp;queue={{ row.name }}">{{ row.running }}</a></td>
+        <td><a href="{{ mount }}?tab=retry&amp;queue={{ row.name }}">{{ row.retry }}</a></td>
         <td>{{ row.failed_ready }}</td>
-        <td><a class="cell-link" href="{{ mount }}?tab=dead&amp;queue={{ row.name }}">{{ row.dead }}</a></td>
+        <td><a href="{{ mount }}?tab=dead&amp;queue={{ row.name }}">{{ row.dead }}</a></td>
       </tr>
       {% endfor %}
     </tbody>
@@ -425,54 +334,6 @@
       syncButton(next);
       if (next) startPoll(); else stopPoll();
     });
-  })();
-  (function () {
-    var THEME_KEY = 'doido-jobs-theme';
-    var root = document.documentElement;
-    var lightBtn = document.getElementById('theme-light-btn');
-    var darkBtn = document.getElementById('theme-dark-btn');
-    if (!lightBtn || !darkBtn) return;
-
-    function storedTheme() {
-      try { return localStorage.getItem(THEME_KEY); } catch (e) { return null; }
-    }
-    function hasExplicitChoice() {
-      var s = storedTheme();
-      return s === 'light' || s === 'dark';
-    }
-    function systemTheme() {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    function resolvedTheme() {
-      if (hasExplicitChoice()) return storedTheme();
-      return systemTheme();
-    }
-    function syncThemeButtons(theme) {
-      lightBtn.classList.toggle('active', theme === 'light');
-      darkBtn.classList.toggle('active', theme === 'dark');
-      lightBtn.setAttribute('aria-pressed', theme === 'light' ? 'true' : 'false');
-      darkBtn.setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
-    }
-    function applyTheme(theme) {
-      root.dataset.theme = theme;
-      syncThemeButtons(theme);
-    }
-    function setTheme(theme) {
-      try { localStorage.setItem(THEME_KEY, theme); } catch (e) {}
-      applyTheme(theme);
-    }
-
-    applyTheme(resolvedTheme());
-
-    lightBtn.addEventListener('click', function () { setTheme('light'); });
-    darkBtn.addEventListener('click', function () { setTheme('dark'); });
-
-    var mql = window.matchMedia('(prefers-color-scheme: dark)');
-    var onSystemChange = function () {
-      if (!hasExplicitChoice()) applyTheme(systemTheme());
-    };
-    if (mql.addEventListener) mql.addEventListener('change', onSystemChange);
-    else if (mql.addListener) mql.addListener(onSystemChange);
   })();
   </script>
 </body>
