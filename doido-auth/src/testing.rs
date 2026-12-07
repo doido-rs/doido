@@ -2,13 +2,11 @@
 
 use crate::config::AuthConfig;
 use crate::error::AuthError;
-use crate::middleware::{complete_session_sign_in, pipeline_sign_up};
+use crate::handlers::{register_user, sign_in_with_session};
+use crate::jwt::JwtStrategy;
 use crate::state::{set_state, AuthState};
-use crate::strategy::jwt::JwtStrategy;
-use crate::user_model::plan::FetchPlan;
-use crate::user_model::row::UserRow;
-use crate::user_model::UserStore;
-use crate::user_model::{RegisterableUserModel, UserModel};
+use crate::user::AuthUser;
+use crate::RegisterableAuthUser;
 use doido_controller::axum::body::Body;
 use doido_controller::axum::Router;
 use doido_controller::session::Session;
@@ -24,10 +22,12 @@ const TEST_COST: u32 = 4;
 
 static AUTH_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Holds the auth test lock for the duration of a test (serialises global auth state).
 pub struct AuthTestGuard {
     _lock: std::sync::MutexGuard<'static, ()>,
 }
 
+/// Simple in-memory user for auth tests.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TestUser {
     pub id: i64,
@@ -41,16 +41,8 @@ impl HasSecurePassword for TestUser {
     }
 }
 
-impl UserModel for TestUser {
+impl AuthUser for TestUser {
     type Id = i64;
-
-    fn from_row(row: UserRow) -> Result<Self, AuthError> {
-        Ok(Self {
-            id: row.id.and_then(|v| v.as_i64()).unwrap_or_default(),
-            email: row.email.unwrap_or_default(),
-            password_digest: row.password_digest.unwrap_or_default(),
-        })
-    }
 
     fn id(&self) -> Self::Id {
         self.id
@@ -65,69 +57,33 @@ impl UserModel for TestUser {
     }
 
     async fn find_by_email(
-        store: &dyn UserStore,
+        _db: &DatabaseConnection,
         email: &str,
-        plan: &FetchPlan,
     ) -> doido_core::Result<Option<Self>> {
-        crate::user_model::find_by_email_mapped::<Self>(store, email, plan)
-            .await
-            .map_err(Into::into)
+        Ok(store()
+            .lock()
+            .unwrap()
+            .values()
+            .find(|u| u.email == email)
+            .cloned())
     }
 
     async fn find_by_id(
-        store: &dyn UserStore,
+        _db: &DatabaseConnection,
         id: Self::Id,
-        plan: &FetchPlan,
     ) -> doido_core::Result<Option<Self>> {
-        crate::user_model::find_by_id_mapped::<Self>(store, id, plan)
-            .await
-            .map_err(Into::into)
-    }
-
-    async fn insert(_store: &dyn UserStore, row: UserRow) -> doido_core::Result<Self> {
-        Self::from_row(row).map_err(Into::into)
+        Ok(store().lock().unwrap().get(&id).cloned())
     }
 }
 
-impl RegisterableUserModel for TestUser {
+impl RegisterableAuthUser for TestUser {
     async fn register(
-        store: &dyn UserStore,
+        _db: &DatabaseConnection,
         email: String,
         password_digest: String,
     ) -> doido_core::Result<Self> {
-        if let Some(db) = store.sea_orm() {
-            use doido_model::sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
-            db.execute_raw(Statement::from_sql_and_values(
-                DbBackend::Sqlite,
-                "INSERT INTO users (email, password_digest) VALUES (?, ?)",
-                [
-                    Value::from(email.clone()),
-                    Value::from(password_digest.clone()),
-                ],
-            ))
-            .await
-            .map_err(|e| AuthError::Internal(e.to_string()))?;
-            let row = db
-                .query_one_raw(Statement::from_sql_and_values(
-                    DbBackend::Sqlite,
-                    "SELECT id FROM users WHERE email = ?",
-                    [Value::from(email.clone())],
-                ))
-                .await
-                .map_err(|e| AuthError::Internal(e.to_string()))?;
-            let id = row
-                .and_then(|r| r.try_get::<i64>("", "id").ok())
-                .unwrap_or(1);
-            let user = TestUser {
-                id,
-                email,
-                password_digest,
-            };
-            test_users_map().lock().unwrap().insert(id, user.clone());
-            return Ok(user);
-        }
-        let users = test_users_map();
-        let mut map = users.lock().unwrap();
+        let store = store();
+        let mut map = store.lock().unwrap();
         let id = (map.len() as i64) + 1;
         let user = TestUser {
             id,
@@ -142,19 +98,21 @@ impl RegisterableUserModel for TestUser {
 static TEST_STORE: std::sync::OnceLock<Arc<Mutex<HashMap<i64, TestUser>>>> =
     std::sync::OnceLock::new();
 
-fn test_users_map() -> Arc<Mutex<HashMap<i64, TestUser>>> {
-    Arc::clone(TEST_STORE.get_or_init(|| Arc::new(Mutex::new(HashMap::new()))))
+fn store() -> Arc<Mutex<HashMap<i64, TestUser>>> {
+    TEST_STORE
+        .get_or_init(|| Arc::new(Mutex::new(HashMap::new())))
+        .clone()
 }
 
+/// Reset the in-memory user store between tests.
 pub fn reset_store() {
-    test_users_map().lock().unwrap().clear();
+    store().lock().unwrap().clear();
 }
 
-/// The process-global [`UserStore`] installed by [`init_test_auth`].
-pub fn auth_store() -> std::sync::Arc<dyn crate::user_model::UserStore> {
-    crate::state::global().store.clone()
-}
-
+/// Build a minimal auth config for tests: cookie strategy, only the
+/// `database_authenticatable` module. Kept minimal so module behaviors
+/// (validatable, trackable, …) don't implicitly affect unrelated tests — a test
+/// that exercises a module should enable it explicitly.
 pub fn test_auth_config() -> AuthConfig {
     AuthConfig {
         modules: vec![crate::config::AuthModule::DatabaseAuthenticatable],
@@ -162,6 +120,7 @@ pub fn test_auth_config() -> AuthConfig {
     }
 }
 
+/// Build auth config with JWT enabled.
 pub fn test_jwt_auth_config(secret: &str) -> AuthConfig {
     AuthConfig {
         strategies: vec!["cookie".into(), "jwt".into()],
@@ -175,13 +134,15 @@ pub fn test_jwt_auth_config(secret: &str) -> AuthConfig {
     }
 }
 
+/// Initialise in-memory auth state for tests.
+///
+/// Returns a guard that must be held for the whole test so parallel tests do not
+/// clobber process-global auth state.
 pub async fn init_test_auth(
     db: DatabaseConnection,
     config: AuthConfig,
 ) -> Result<AuthTestGuard, AuthError> {
-    let guard = AUTH_TEST_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let guard = AUTH_TEST_LOCK.lock().expect("auth test lock");
     reset_store();
     crate::state::reset_state();
     let _ = doido_model::pool::set_pool(db.clone());
@@ -189,32 +150,28 @@ pub async fn init_test_auth(
     Ok(AuthTestGuard { _lock: guard })
 }
 
-pub async fn ensure_users_table(db: &DatabaseConnection) -> Result<(), AuthError> {
-    use doido_model::sea_orm::{ConnectionTrait, DbBackend, Statement};
-    db.execute_raw(Statement::from_string::<String>(
-        DbBackend::Sqlite,
-        "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_digest TEXT NOT NULL)".into(),
-    ))
-    .await
-    .map_err(|e| AuthError::Internal(e.to_string()))?;
-    Ok(())
-}
-
+/// Create a user in the in-memory store.
 pub async fn create_test_user(
     db: &DatabaseConnection,
     email: &str,
     password: &str,
 ) -> Result<TestUser, AuthError> {
-    ensure_users_table(db).await?;
-    use crate::state::global;
-    let store = global().store.clone();
-    pipeline_sign_up::<TestUser, _, _>(store.as_ref(), email, password, |email, digest| {
-        let store = store.clone();
-        async move { TestUser::register(store.as_ref(), email, digest).await }
+    let users = store();
+    register_user(db, email, password, |email, digest| async move {
+        let mut map = users.lock().unwrap();
+        let id = (map.len() as i64) + 1;
+        let user = TestUser {
+            id,
+            email,
+            password_digest: digest,
+        };
+        map.insert(id, user.clone());
+        Ok(user)
     })
     .await
 }
 
+/// Issue a signed JWT access token for a test user id.
 pub fn jwt_for_user(config: &crate::config::JwtConfig, user_id: i64) -> String {
     let strategy = JwtStrategy::new(config.clone()).expect("jwt config");
     strategy
@@ -223,16 +180,19 @@ pub fn jwt_for_user(config: &crate::config::JwtConfig, user_id: i64) -> String {
         .access_token
 }
 
+/// The status + body captured from a test request.
 pub struct TestResponse {
     pub status: StatusCode,
     pub body: String,
     pub set_cookie: Option<String>,
 }
 
+/// Send a request to `router` in-process and capture the response.
 pub async fn send(router: Router, method: &str, uri: &str, body: &str) -> TestResponse {
     send_with_headers(router, method, uri, body, &[]).await
 }
 
+/// Send a request with extra headers.
 pub async fn send_with_headers(
     router: Router,
     method: &str,
@@ -272,15 +232,17 @@ pub async fn send_with_headers(
     }
 }
 
+/// Hash a password at the low test cost.
 pub fn hash_test_password(password: &str) -> String {
     hash_password_with_cost(password, TEST_COST).expect("hash")
 }
 
+/// Sign a user into a fresh session (helper for session strategy tests).
 pub fn session_for_user(user: &TestUser) -> Session {
     let mut session = Session::new();
-    complete_session_sign_in(&mut session, user);
+    sign_in_with_session(&mut session, user);
     session
 }
 
-pub use crate::strategy::jwt::JwtStrategy as TestJwtStrategy;
-pub use crate::strategy::session::SessionStrategy as TestSessionStrategy;
+pub use crate::jwt::JwtStrategy as TestJwtStrategy;
+pub use crate::session::SessionStrategy as TestSessionStrategy;

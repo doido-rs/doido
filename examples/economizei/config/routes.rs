@@ -16,33 +16,21 @@ pub fn router() -> Router {
         get!("/members", MeController::company_users);
         patch!("/memberships/{id}/salary", MeController::update_salary);
 
-        resource!(bank_accounts, BankAccountsController, {
-            get!(collection: "export", BankAccountsController::export);
-        });
-        resource!(
+        resources!(bank_accounts, BankAccountsController, collection: [export]);
+        resources!(
             bank_statement_imports,
             BankStatementImportsController,
             except: [edit, update, destroy],
-            {
-                get!(collection: "export", BankStatementImportsController::export);
-            }
+            collection: [export]
         );
-        resource!(categories, CategoriesController, {
-            get!(collection: "export", CategoriesController::export);
-        });
-        resource!(counterparties, CounterpartiesController, {
-            get!(collection: "export", CounterpartiesController::export);
-        });
-        resource!(transactions, TransactionsController, {
-            get!(collection: "export", TransactionsController::export);
-        });
-        resource!(
+        resources!(categories, CategoriesController, collection: [export]);
+        resources!(counterparties, CounterpartiesController, collection: [export]);
+        resources!(transactions, TransactionsController, collection: [export]);
+        resources!(
             banks,
             BanksController,
             except: [new, edit, create, update, destroy],
-            {
-                get!(collection: "export", BanksController::export);
-            }
+            collection: [export]
         );
 
         get!("/reports", ReportsController::index);

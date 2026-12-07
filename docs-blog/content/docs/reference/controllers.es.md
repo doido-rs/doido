@@ -34,21 +34,18 @@ pub fn router() -> axum::Router {
         get!("/about", PagesController::about);
         post!("/login", SessionsController::create);
 
-        resource!(posts, PostsController);        // las 7 rutas REST
-        resource!(comments, CommentsController, only: [index, show]);
-        resource!(admin, AdminController, except: [destroy]);
-        resource!(posts, PostsController, {
-            get!(collection: "search", PostsController::search);
-            get!(member: "publish", PostsController::publish);
-        });
+        resources!(posts, PostsController);        // las 7 rutas REST
+        resources!(comments, CommentsController, only: [index, show]);
+        resources!(admin, AdminController, except: [destroy]);
+        resources!(posts, PostsController, member: [publish], collection: [search]);
 
-        resource!(profile, ProfileController, singular: true);
+        resource!(profile, ProfileController);     // singular (sin :id)
 
         namespace!(api, {                          // prefijo de path Y de módulo
-            resource!(users, Api::UsersController);
+            resources!(users, Api::UsersController);
         });
         scope!("/v2", {                            // solo prefijo de path
-            resource!(articles, V2::ArticlesController);
+            resources!(articles, V2::ArticlesController);
         });
 
         redirect!("/old", "/new");                 // redirección permanente
@@ -61,7 +58,7 @@ Macros de verbo soportadas: `get!`, `post!`, `put!`, `patch!`, `delete!`.
 
 ### Las 7 rutas REST
 
-`resource!(posts, PostsController)` genera las siete rutas RESTful, cada una con un helper
+`resources!(posts, PostsController)` genera las siete rutas RESTful, cada una con un helper
 de URL en tiempo de compilación:
 
 | Helper | Método | Path | Action |
@@ -74,8 +71,8 @@ de URL en tiempo de compilación:
 | `post_path(id)` | PATCH | `/posts/:id` | update |
 | `post_path(id)` | DELETE | `/posts/:id` | destroy |
 
-`only:` / `except:` restringen el conjunto generado. Dentro de un bloque `resource! { … }`,
-usa `get!(member: "acción", …)` (con `:id`) o `get!(collection: "acción", …)` (sin `:id`).
+`only:` / `except:` restringen el conjunto generado; `member:` / `collection:` añaden rutas
+extra (las rutas de member reciben un `:id`, las de collection no).
 
 ## Controladores
 

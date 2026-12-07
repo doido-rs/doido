@@ -11,8 +11,7 @@ pub mod tera_engine;
 pub use content_for::ContentFor;
 pub use engine::TemplateEngine;
 pub use global::{
-    default_initializer, init, register_framework_template, render, render_variant, reset_for_test,
-    set_engine, try_engine,
+    init, register_framework_template, render, render_variant, set_engine, try_engine,
 };
 pub use partials::{render_collection, render_partial};
 pub use renderer::Renderer;

@@ -128,14 +128,14 @@ Three ways to add middleware:
 // 2. In the app router (programmatic)
 routes! {
     middleware!(CorsLayer::new().allow_origin(Any));
-    resource!(posts, PostsController);
+    resources!(posts, PostsController);
 }
 
 // 3. Scoped to a namespace
 routes! {
     namespace!(api, {
         middleware!(AuthLayer);
-        resource!(users, Api::UsersController);
+        resources!(users, Api::UsersController);
     });
 }
 ```
