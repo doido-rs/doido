@@ -229,13 +229,14 @@ async fn tls_upgrade(stream: MaybeTls, host: &str) -> Result<MaybeTls> {
     };
     let mut roots = rustls::RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|e| doido_core::anyhow::anyhow!("rustls config failed: {e}"))?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    #[allow(deprecated)]
+    // rustls 0.23.38+ deprecates ring::default_provider() for lacking post-quantum algorithms
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| doido_core::anyhow::anyhow!("rustls config failed: {e}"))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
     let server_name = rustls::pki_types::ServerName::try_from(host.to_string())
         .map_err(|e| doido_core::anyhow::anyhow!("invalid TLS server name '{host}': {e}"))?;
     let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
