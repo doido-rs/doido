@@ -83,6 +83,7 @@ fn parse_method_decl(macro_ident: &Ident, content: ParseStream) -> Result<RouteD
                 let segment: LitStr = content.parse()?;
                 let _comma: Token![,] = content.parse()?;
                 let handler: Expr = content.parse()?;
+                let _trailing: Option<Token![,]> = content.parse().ok();
                 let scope = if scope_kw == "member" {
                     ResourceScope::Member
                 } else {
@@ -108,6 +109,9 @@ fn parse_method_decl(macro_ident: &Ident, content: ParseStream) -> Result<RouteD
     let mut constraints = Vec::new();
     while content.peek(Token![,]) {
         let _comma: Token![,] = content.parse()?;
+        if content.is_empty() {
+            break;
+        }
         if content.peek(Token![as]) {
             let _as: Token![as] = content.parse()?;
             let _colon: Token![:] = content.parse()?;
@@ -154,7 +158,11 @@ impl Parse for RoutesInput {
             let _bang: Token![!] = input.parse()?;
             let content;
             syn::parenthesized!(content in input);
-            let _semi: Option<Token![;]> = input.parse().ok();
+            if input.peek(Token![;]) {
+                let _semi: Token![;] = input.parse()?;
+            } else if input.peek(Token![,]) {
+                let _comma: Token![,] = input.parse()?;
+            }
 
             match macro_ident.to_string().as_str() {
                 "namespace" => {
@@ -228,18 +236,21 @@ impl Parse for RoutesInput {
                 }
                 "root" => {
                     let handler: Expr = content.parse()?;
+                    let _trailing: Option<Token![,]> = content.parse().ok();
                     decls.push(RouteDecl::Root { handler });
                 }
                 "redirect" => {
                     let from: LitStr = content.parse()?;
                     let _comma: Token![,] = content.parse()?;
                     let to: LitStr = content.parse()?;
+                    let _trailing: Option<Token![,]> = content.parse().ok();
                     decls.push(RouteDecl::Redirect { from, to });
                 }
                 "mount" => {
                     let path: LitStr = content.parse()?;
                     let _comma: Token![,] = content.parse()?;
                     let router: Expr = content.parse()?;
+                    let _trailing: Option<Token![,]> = content.parse().ok();
                     decls.push(RouteDecl::Mount { path, router });
                 }
                 method @ ("get" | "post" | "put" | "patch" | "delete" | "head" | "options") => {

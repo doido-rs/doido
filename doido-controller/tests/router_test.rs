@@ -378,3 +378,86 @@ async fn test_combined_routes_block() {
         .unwrap();
     assert_eq!(r.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn test_inline_closure_handler() {
+    let app = doido_controller::routes! {
+        get!("/inline", || async { "inline ok" }),
+    };
+
+    let resp = app
+        .oneshot(Request::get("/inline").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = doido_controller::axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(&body[..], b"inline ok");
+}
+
+#[tokio::test]
+async fn test_block_closure_handler_capturing_state_with_comma_separators() {
+    async fn handle(prefix: &str, body: String) -> String {
+        format!("{prefix}:{body}")
+    }
+
+    let foo = std::sync::Arc::new(String::from("hello"));
+    let app = doido_controller::routes! {
+        post!("/", {
+            let foo = foo.clone();
+            move |body: String| {
+                let foo = foo.clone();
+                async move { handle(&foo, body).await }
+            }
+        }),
+        get!("/ping", || async { "pong" },),
+    };
+
+    for payload in ["first", "second"] {
+        let resp = app
+            .clone()
+            .oneshot(Request::post("/").body(Body::from(payload)).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = doido_controller::axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(
+            std::str::from_utf8(&body).unwrap(),
+            format!("hello:{payload}")
+        );
+    }
+
+    let resp = app
+        .oneshot(Request::get("/ping").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = doido_controller::axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(&body[..], b"pong");
+}
+
+#[tokio::test]
+async fn test_root_and_named_route_with_closure_and_trailing_comma() {
+    let app = doido_controller::routes! {
+        root!(|| async { "root closure" },),
+        get!("/named", || async { "named closure" }, as: named_closure,),
+    };
+
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let resp = app
+        .oneshot(Request::get("/named").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+}
