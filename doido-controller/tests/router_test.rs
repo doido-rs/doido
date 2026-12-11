@@ -461,3 +461,81 @@ async fn test_root_and_named_route_with_closure_and_trailing_comma() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn test_closure_handler_with_context_and_extractors() {
+    use doido_controller::Context;
+
+    let prefix = std::sync::Arc::new(String::from("v1"));
+
+    let app = doido_controller::routes! {
+        get!("/items/{id}", |ctx: Context| async move {
+            let id = ctx.param("id").unwrap_or_default().to_string();
+            let q = ctx
+                .query_params()
+                .get("q")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            ctx.json(serde_json::json!({ "id": id, "q": q }))
+        }),
+        post!("/items/{id}", {
+            let prefix = prefix.clone();
+            move |headers: http::HeaderMap, mut ctx: Context| {
+                let prefix = prefix.clone();
+                async move {
+                    let id = ctx.param("id").unwrap_or_default().to_string();
+                    let hdr = headers
+                        .get("x-custom")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or("")
+                        .to_string();
+                    let payload: serde_json::Value = ctx.body_json().await.unwrap();
+                    ctx.json(serde_json::json!({
+                        "prefix": prefix.as_str(),
+                        "id": id,
+                        "header": hdr,
+                        "payload": payload,
+                    }))
+                }
+            }
+        }),
+    };
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/items/42?q=rust")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = doido_controller::axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["id"], "42");
+    assert_eq!(json["q"], "rust");
+
+    let resp = app
+        .oneshot(
+            Request::post("/items/99")
+                .header(http::header::CONTENT_TYPE, "application/json")
+                .header("x-custom", "token-123")
+                .body(Body::from(r#"{"name":"widget"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = doido_controller::axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["prefix"], "v1");
+    assert_eq!(json["id"], "99");
+    assert_eq!(json["header"], "token-123");
+    assert_eq!(json["payload"]["name"], "widget");
+}

@@ -1,6 +1,6 @@
 use crate::axum::{
     body::Body,
-    extract::{FromRequestParts, RawPathParams, Request},
+    extract::{FromRequest, FromRequestParts, RawPathParams, Request},
     http::{header, HeaderValue, StatusCode},
     response::Response,
 };
@@ -470,6 +470,17 @@ impl<E: std::fmt::Display> IntoActionResponse for Result<Response, E> {
                 None,
             ),
         }
+    }
+}
+
+impl<S> FromRequest<S> for Context
+where
+    S: Send + Sync,
+{
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request(req: Request, _state: &S) -> Result<Self, Self::Rejection> {
+        Ok(Context::build(req).await)
     }
 }
 

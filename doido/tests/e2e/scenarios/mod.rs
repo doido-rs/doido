@@ -3,6 +3,7 @@ mod auth_generators;
 mod auth_install;
 mod blog_tutorial;
 mod bootstrap_migrations;
+mod closure_routes;
 mod cors_api;
 mod custom_generator;
 mod db_commands;
